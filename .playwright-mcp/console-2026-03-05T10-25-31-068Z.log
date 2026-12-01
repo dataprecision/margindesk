@@ -1,0 +1,2 @@
+[     305ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://margindesk.dwao.in/favicon.ico:0
+[   22483ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ https://margindesk.dwao.in/api/auth/callback/credentials:0

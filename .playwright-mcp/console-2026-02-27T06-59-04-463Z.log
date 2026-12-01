@@ -1,0 +1,3 @@
+[   15436ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ https://margindesk.dwao.in/api/timesheets?period=all&person_id=all&project_id=all&aggregate=monthly:0
+[   15437ms] [ERROR] Failed to fetch timesheets: Error: Failed to fetch timesheets
+    at v (https://margindesk.dwao.in/_next/static/chunks/app/timesheets/page-e88a637d1afe34e5.js:1:1064) @ https://margindesk.dwao.in/_next/static/chunks/app/timesheets/page-e88a637d1afe34e5.js:0

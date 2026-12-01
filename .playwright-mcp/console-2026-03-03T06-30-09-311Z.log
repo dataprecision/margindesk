@@ -1,0 +1,4 @@
+[     340ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://margindesk.dwao.in/favicon.ico:0
+[    3461ms] [ERROR] [next-auth][error][CLIENT_FETCH_ERROR] 
+https://next-auth.js.org/errors#client_fetch_error Failed to fetch {error: Object, url: /api/auth/session, message: Failed to fetch} @ https://margindesk.dwao.in/_next/static/chunks/1188-7ccbe1bda59ef4db.js:0
+[   12619ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://margindesk.dwao.in/auth/error?error=AccessDenied:0
