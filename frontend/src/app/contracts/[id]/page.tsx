@@ -14,6 +14,7 @@ import ValidationChecklist from "./validation-checklist";
 import type { TeamCheck } from "@/lib/contracts/validation";
 import ApprovalControls, { ApprovalBadge } from "@/components/contracts/approval-controls";
 import { approvalBlockers, type ApprovalView } from "@/lib/contracts/approval";
+import { missingParams } from "@/lib/billing/shapes";
 import AuditTrail from "./audit-trail";
 
 interface Line {
@@ -261,7 +262,13 @@ export default function ContractDetailPage() {
         </div>
       </div>
 
-      {error && <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
+      {/* Fixed above everything (including the line panel's overlay) so a refused save or submit is always seen, wherever the page is scrolled. */}
+      {error && (
+        <div role="alert" className="fixed bottom-4 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-start gap-3 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 shadow-lg">
+          <span className="min-w-0 flex-1 break-words">{error}</span>
+          <button type="button" onClick={() => setError("")} className="shrink-0 text-xs font-medium text-red-700 hover:underline">Dismiss</button>
+        </div>
+      )}
 
       {contract.direction !== "vendor" && contract.validation && (
         <ValidationChecklist contractId={id} clientId={contract.client?.id ?? contract.client_id} checks={contract.validation} documents={documents} saving={saving} call={call} role={session?.user?.role} />
@@ -400,7 +407,7 @@ export default function ContractDetailPage() {
                         <div className="min-w-0 flex-1"><ShapeSummary term={l} /></div>
                       </div>
                       <div className="mt-2">
-                        <ApprovalControls kind="line" endpoint={`/api/contracts/lines/${l.id}/approval`} approval={l.approval} role={session?.user?.role} me={session?.user?.email} saving={saving} call={call} compact />
+                        <ApprovalControls kind="line" endpoint={`/api/contracts/lines/${l.id}/approval`} approval={l.approval} role={session?.user?.role} me={session?.user?.email} saving={saving} call={call} compact blockers={approvalBlockers("line", l, { missingParams })} />
                       </div>
                       {!isLegal && (
                         <div className="mt-1 text-xs">

@@ -77,6 +77,13 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
     if (ok && confirm) {
       const newId = ok?.line?.id ?? line?.id;
       if (newId) ok = await call(`/api/contracts/lines/${newId}/approval`, "POST", { action: "submit" });
+      if (!ok) {
+        // Saved but the submit was refused (the page shows why). A new or revised line already exists, so close
+        // rather than risk adding it twice; an edit stays open so what is missing can be filled in.
+        if (mode !== "edit") { onClose(); return; }
+        setProblem("Saved as a draft, but not submitted for approval: the reason is shown at the bottom of the screen. Fill in what is missing, then submit again.");
+        return;
+      }
     }
     if (ok) onClose();
   };
