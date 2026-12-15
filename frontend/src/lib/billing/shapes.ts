@@ -276,15 +276,58 @@ export function summariseRule(shape: string, params: Record<string, any>): strin
   return def ? def.summarise(params ?? {}) : "Needs the agreement: the invoice does not say how the amount is worked out";
 }
 
-/** Required parameters that are not filled in. A rule with gaps cannot be confirmed. */
-export function missingParams(shape: string, params: Record<string, any>): string[] {
-  const def = SHAPE_BY_KEY[shape];
-  if (!def) return ["shape"];
+/** The required fields of a shape that have no value yet. */
+export function missingFields(shape: string | null | undefined, params: Record<string, any> | null | undefined): ShapeField[] {
+  const def = shape ? SHAPE_BY_KEY[shape] : undefined;
+  if (!def) return [];
   return def.fields
     .filter((f) => f.required)
     .filter((f) => {
       const v = (params ?? {})[f.key];
       return f.type === "bands" ? !Array.isArray(v) || v.length === 0 : v === null || v === undefined || v === "";
-    })
-    .map((f) => f.label);
+    });
+}
+
+/** Required parameters that are not filled in. A rule with gaps cannot be confirmed. */
+export function missingParams(shape: string, params: Record<string, any>): string[] {
+  if (!SHAPE_BY_KEY[shape]) return ["shape"];
+  return missingFields(shape, params).map((f) => f.label);
+}
+
+/**
+ * Fill in only what is still empty: of the values offered, keep those for required
+ * fields that have none, and leave every value already set as it is. Returns the
+ * merged parameters, or null when nothing offered fills a gap.
+ */
+export function fillMissingParams(shape: string, stored: Record<string, any>, offered: Record<string, any>): Record<string, any> | null {
+  const out = { ...(stored ?? {}) };
+  let filled = false;
+  for (const f of missingFields(shape, stored)) {
+    const v = (offered ?? {})[f.key];
+    let value: unknown;
+    if (f.type === "bands") value = Array.isArray(v) && v.length ? v : undefined;
+    else if (f.type === "number" || f.type === "percent") value = n(v) ?? undefined;
+    else if (f.type === "select") value = typeof v === "string" && f.options?.includes(v) && v !== "" ? v : undefined;
+    else value = typeof v === "string" && v.trim() ? v.trim() : undefined;
+    if (value !== undefined) { out[f.key] = value; filled = true; }
+  }
+  return filled ? out : null;
+}
+
+/**
+ * What someone outside invoicing may set on a line's billing half: only what is still empty.
+ * With no shape yet they may choose one and give its required numbers; with a shape set they
+ * may fill required numbers that have no value. Nothing already set is changed. Returns the
+ * fields to write, or null when nothing offered fills a gap.
+ */
+export function fillEmptyBilling(stored: { shape: string | null; params: unknown }, offered: { shape?: unknown; params?: unknown; period?: unknown }): { shape?: string; params: Record<string, any>; period?: string } | null {
+  const params = offered.params && typeof offered.params === "object" ? (offered.params as Record<string, any>) : {};
+  if (!stored.shape) {
+    const key = typeof offered.shape === "string" && SHAPE_BY_KEY[offered.shape] ? offered.shape : null;
+    if (!key) return null;
+    const period = typeof offered.period === "string" && (PERIODS as readonly string[]).includes(offered.period) ? offered.period : "monthly";
+    return { shape: key, params: fillMissingParams(key, {}, params) ?? {}, period };
+  }
+  const filled = fillMissingParams(stored.shape, (stored.params ?? {}) as Record<string, any>, params);
+  return filled ? { params: filled } : null;
 }

@@ -13,7 +13,7 @@ import PurchaseOrders, { type PurchaseOrder } from "./purchase-orders";
 import ValidationChecklist from "./validation-checklist";
 import type { TeamCheck } from "@/lib/contracts/validation";
 import ApprovalControls, { ApprovalBadge } from "@/components/contracts/approval-controls";
-import { approvalBlockers, blockersFor, lineBlockers, type ApprovalView } from "@/lib/contracts/approval";
+import { approvalBlockers, type ApprovalView } from "@/lib/contracts/approval";
 import { missingParams } from "@/lib/billing/shapes";
 import AuditTrail from "./audit-trail";
 
@@ -407,7 +407,7 @@ export default function ContractDetailPage() {
                         <div className="min-w-0 flex-1"><ShapeSummary term={l} /></div>
                       </div>
                       <div className="mt-2">
-                        <ApprovalControls kind="line" endpoint={`/api/contracts/lines/${l.id}/approval`} approval={l.approval} role={session?.user?.role} me={session?.user?.email} saving={saving} call={call} compact blockers={blockersFor(session?.user?.role, lineBlockers(l, missingParams))} />
+                        <ApprovalControls kind="line" endpoint={`/api/contracts/lines/${l.id}/approval`} approval={l.approval} role={session?.user?.role} me={session?.user?.email} saving={saving} call={call} compact blockers={approvalBlockers("line", l, { missingParams })} onFix={() => setPanel({ mode: "edit", line: l })} />
                       </div>
                       {!isLegal && (
                         <div className="mt-1 text-xs">
