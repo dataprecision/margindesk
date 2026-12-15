@@ -111,6 +111,35 @@ export function contractLapse(c: { start_date: Date | string | null; end_date: D
   return Array.from(new Set(out));
 }
 
+/**
+ * One thing a billing line still needs, with the half of the line it belongs to:
+ * "wording" is what the document says (contracting), "billing" is how the amount
+ * is worked out (invoicing), "either" can be filled in by anyone who can open the line.
+ */
+export interface LineBlocker { text: string; half: "wording" | "billing" | "either"; field?: string }
+
+export function lineBlockers(rec: any, missingParams?: (shape: string, params: any) => string[]): LineBlocker[] {
+  const out: LineBlocker[] = [];
+  if (!rec.shape) out.push({ half: "billing", field: "shape", text: "how it is billed is not set" });
+  else if (missingParams) { const g = missingParams(rec.shape, rec.params ?? {}); if (g.length) out.push({ half: "billing", field: "params", text: `billing numbers still needed: ${g.join(", ")}` }); }
+  if (!String(rec.quote ?? "").trim()) out.push({ half: "wording", field: "quote", text: "the clause as written (with page or clause number) is missing" });
+  if (!rec.source_document) out.push({ half: "wording", field: "source_document", text: "the source document is not named" });
+  if (!rec.start_date) out.push({ half: "wording", field: "start_date", text: "start date missing" });
+  if (!/^(contract|purchase order)$/i.test(String(rec.read_from ?? "")) && !String(rec.approval_note ?? "").trim()) out.push({ half: "either", field: "approval_note", text: "not read from a signed contract or PO: an evidence note (who agreed it, and the email link) is required" });
+  if (rec.rule_status === "retired") out.push({ half: "either", text: "the line is retired" });
+  return out;
+}
+
+/** Contracting (legal) cannot change how a line is billed; invoicing (billing) cannot change its wording. Owner and finance can do both. */
+export const canFillHalf = (role: string | null | undefined, half: LineBlocker["half"]) => half === "either" || (half === "billing" ? role !== "legal" : role !== "billing");
+
+const HALF_FILLED_BY: Record<"wording" | "billing", string> = { wording: "legal, finance or an owner", billing: "billing, finance or an owner" };
+
+/** The blockers worded for the person reading them: what their role cannot fill in says who can. */
+export function blockersFor(role: string | null | undefined, blockers: LineBlocker[]): string[] {
+  return blockers.map((b) => (b.half === "either" || canFillHalf(role, b.half) ? b.text : `${b.text} (your role cannot fill this in: ask ${HALF_FILLED_BY[b.half]})`));
+}
+
 /** What must be true before a record can be submitted or approved; empty means it may. */
 export function approvalBlockers(kind: ApprovalKind, rec: any, ctx: { agreement?: any; lines?: any[]; missingParams?: (shape: string, params: any) => string[] } = {}): string[] {
   const out: string[] = [];
@@ -121,15 +150,7 @@ export function approvalBlockers(kind: ApprovalKind, rec: any, ctx: { agreement?
     if (!docs.some((x: any) => typeof x?.uri === "string" && /^https?:\/\//i.test(x.uri))) out.push("no signed document linked from SharePoint");
     if (rec.signed === false) out.push("recorded as unsigned");
   }
-  if (kind === "line") {
-    if (!rec.shape) out.push("how it is billed is not set");
-    else if (ctx.missingParams) { const g = ctx.missingParams(rec.shape, rec.params ?? {}); if (g.length) out.push(`billing numbers still needed: ${g.join(", ")}`); }
-    if (!String(rec.quote ?? "").trim()) out.push("the clause as written (with page or clause number) is missing");
-    if (!rec.source_document) out.push("the source document is not named");
-    if (!rec.start_date) out.push("start date missing");
-    if (!/^(contract|purchase order)$/i.test(String(rec.read_from ?? "")) && !String(rec.approval_note ?? "").trim()) out.push("not read from a signed contract or PO: an evidence note (who agreed it, and the email link) is required");
-    if (rec.rule_status === "retired") out.push("the line is retired");
-  }
+  if (kind === "line") for (const b of lineBlockers(rec, ctx.missingParams)) out.push(b.text);
   if (kind === "contract") {
     if (!rec.paper_checked_at) out.push("contracting has not checked the paper");
     if (!rec.commercial_checked_at) out.push("the billing lines are not checked");

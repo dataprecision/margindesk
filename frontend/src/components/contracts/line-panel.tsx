@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PERIODS, SHAPES, SHAPE_BY_KEY, missingParams } from "@/lib/billing/shapes";
 import { BILLING_TYPES, formatDate } from "@/lib/contracts/status";
+import { blockersFor, canFillHalf, lineBlockers } from "@/lib/contracts/approval";
 import { Field, ShapeSummary, TryIt, type TermShape } from "./term-shape";
 import SharePointPicker from "./sharepoint-picker";
 
@@ -25,6 +26,7 @@ export interface PanelDoc { name: string; uri?: string | null; type?: string | n
 export type PanelMode = "add" | "edit" | "revise";
 
 const inputClass = "w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500";
+const missingClass = " border-red-500 bg-red-50 ring-1 ring-red-500";
 const day = (d: string | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export default function LinePanel({ mode, line, presetDocument, contractId, clientId, documents, role, saving, call, onAttach, onClose }: {
@@ -53,9 +55,17 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
   const [effective, setEffective] = useState("");
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState("");
+  const [refused, setRefused] = useState(false);
   const shape = SHAPE_BY_KEY[b.shape];
   const gaps = shape ? missingParams(b.shape, b.params) : [];
   const ev = line?.rule_evidence?.from_invoices;
+  // What the line as it stands in this panel still needs before it can be submitted: the same check the server makes.
+  const blockers = lineBlockers({ ...w, start_date: mode === "revise" ? effective : w.start_date, shape: b.shape, params: b.params, approval_note: note, rule_status: line?.rule_status }, missingParams);
+  const notMine = blockers.filter((x) => !canFillHalf(role, x.half));
+  const otherHalf = (half: "wording" | "billing") => notMine.filter((x) => x.half === half).map((x) => x.text);
+  const waitingOn = [otherHalf("wording").length ? "contracting completes “What the document says”" : "", otherHalf("billing").length ? "invoicing completes “How it is billed”" : ""].filter(Boolean).join(" and ");
+  // A field is marked once a submit has been refused, so a new line does not open covered in red.
+  const mark = (field: string) => (refused && blockers.some((x) => x.field === field) ? missingClass : "");
 
   const submit = async (confirm: boolean) => {
     setProblem("");
@@ -81,7 +91,10 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
         // Saved but the submit was refused (the page shows why). A new or revised line already exists, so close
         // rather than risk adding it twice; an edit stays open so what is missing can be filled in.
         if (mode !== "edit") { onClose(); return; }
-        setProblem("Saved as a draft, but not submitted for approval: the reason is shown at the bottom of the screen. Fill in what is missing, then submit again.");
+        setRefused(true);
+        setProblem(blockers.length
+          ? `Saved as a draft, but not submitted for approval: ${blockersFor(role, blockers).join("; ")}.${blockers.some((x) => x.field) ? " What to fill in is marked in red." : ""}`
+          : "Saved as a draft, but not submitted for approval: the reason is shown at the bottom of the screen.");
         return;
       }
     }
@@ -107,7 +120,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
         {mode === "revise" && line && (
           <div className="rounded-md border border-blue-200 bg-blue-50 p-3">
             <div className="text-xs text-blue-900">Current version: {line.currency} {line.amount_text}, in force {formatDate(line.start_date)} → {formatDate(line.end_date)}.</div>
-            <label className="mt-2 block text-sm text-gray-800 max-w-xs">Change takes effect on<input type="date" className={inputClass} value={effective} onChange={(e) => setEffective(e.target.value)} required /></label>
+            <label className="mt-2 block text-sm text-gray-800 max-w-xs">Change takes effect on<input type="date" className={inputClass + mark("start_date")} value={effective} onChange={(e) => setEffective(e.target.value)} required /></label>
           </div>
         )}
 
@@ -117,7 +130,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
             <>
               <div>
                 <label className="block text-sm text-gray-700">Document
-                  <select className={inputClass} value={picking ? "__pick" : w.source_document} onChange={(e) => { if (e.target.value === "__pick") setPicking(true); else { setPicking(false); setW({ ...w, source_document: e.target.value }); } }}>
+                  <select className={inputClass + mark("source_document")} value={picking ? "__pick" : w.source_document} onChange={(e) => { if (e.target.value === "__pick") setPicking(true); else { setPicking(false); setW({ ...w, source_document: e.target.value }); } }}>
                     <option value="">Not recorded</option>
                     {documents.map((d, i) => <option key={i} value={d.name}>{d.name}{d.type ? ` (${d.type})` : ""}</option>)}
                     {w.source_document && !documents.some((d) => d.name === w.source_document) && <option value={w.source_document}>{w.source_document} (not attached)</option>}
@@ -141,21 +154,22 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
                   <label className="block text-sm text-gray-700">Currency<input className={inputClass} value={w.currency} onChange={(e) => setW({ ...w, currency: e.target.value.toUpperCase() })} /></label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {mode !== "revise" && <label className="block text-sm text-gray-700">In force from<input type="date" className={inputClass} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
+                  {mode !== "revise" && <label className="block text-sm text-gray-700">In force from<input type="date" className={inputClass + mark("start_date")} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
                   <label className="block text-sm text-gray-700">Until<input type="date" className={inputClass} value={w.end_date} onChange={(e) => setW({ ...w, end_date: e.target.value })} /></label>
                 </div>
                 <label className="block text-sm text-gray-700 md:col-span-2">Clause as written, and where (page or clause number)
-                  <textarea className={inputClass} rows={3} value={w.quote} onChange={(e) => setW({ ...w, quote: e.target.value })} placeholder="Paste the sentence from the document, e.g. “The Client shall pay a monthly retainer of INR 2,50,000…” (Annexure 1, cl. 3, p. 8)" />
+                  <textarea className={inputClass + mark("quote")} rows={3} value={w.quote} onChange={(e) => setW({ ...w, quote: e.target.value })} placeholder="Paste the sentence from the document, e.g. “The Client shall pay a monthly retainer of INR 2,50,000…” (Annexure 1, cl. 3, p. 8)" />
                 </label>
               </div>
             </>
           ) : (
-            <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+            <div className={`rounded-md border p-3 text-sm ${otherHalf("wording").length ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
               <div className="text-gray-900"><span className="font-medium">{w.service}</span></div>
               <div className="mt-1 text-gray-900"><span className="text-gray-500">{w.billing_type}: </span>{w.currency} {w.amount_text}{w.unit ? <span className="text-gray-500"> {w.unit}</span> : null}</div>
               <div className="mt-1 text-xs text-gray-600">In force {formatDate(line?.start_date)} → {formatDate(line?.end_date)}</div>
               {w.quote && <div className="mt-1 text-xs text-gray-700">“{w.quote}”</div>}
               {w.source_document && <div className="mt-1 text-xs text-gray-500">{w.source_document}</div>}
+              {otherHalf("wording").length > 0 && <div role="status" className="mt-2 border-t border-amber-300 pt-2 text-xs font-medium text-amber-900">Not complete: {otherHalf("wording").join("; ")}. Only contracting can fill this in (legal, finance or an owner), so the line cannot be submitted for approval yet.</div>}
             </div>
           )}
         </section>
@@ -172,7 +186,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <label className="block md:col-span-2">
                   <span className="text-xs text-gray-600">Shape</span>
-                  <select className={inputClass} value={b.shape} onChange={(e) => setB({ ...b, shape: e.target.value, params: e.target.value === (line?.shape ?? "") ? (line?.params ?? {}) : {} })}>
+                  <select className={inputClass + mark("shape")} value={b.shape} onChange={(e) => setB({ ...b, shape: e.target.value, params: e.target.value === (line?.shape ?? "") ? (line?.params ?? {}) : {} })}>
                     <option value="">Not set yet</option>
                     {SHAPES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                   </select>
@@ -185,7 +199,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
                   </select>
                 </label>
               </div>
-              {shape && <div className="grid grid-cols-1 md:grid-cols-4 gap-3">{shape.fields.map((f) => <Field key={f.key} field={f} value={b.params?.[f.key]} onChange={(v) => setB({ ...b, params: { ...b.params, [f.key]: v } })} />)}</div>}
+              {shape && <div className="grid grid-cols-1 md:grid-cols-4 gap-3">{shape.fields.map((f) => <Field key={f.key} field={f} value={b.params?.[f.key]} missing={refused && gaps.includes(f.label)} onChange={(v) => setB({ ...b, params: { ...b.params, [f.key]: v } })} />)}</div>}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <label className="block md:col-span-2"><span className="text-xs text-gray-600">Timing, as the document puts it</span><textarea rows={2} className={inputClass} value={b.advance_or_arrears} onChange={(e) => setB({ ...b, advance_or_arrears: e.target.value })} placeholder="e.g. arrears, invoiced by the 5th working day" /></label>
                 <label className="block md:col-span-2"><span className="text-xs text-gray-600">The number someone must supply each period</span><textarea rows={2} className={inputClass} value={b.input_needed} onChange={(e) => setB({ ...b, input_needed: e.target.value })} placeholder="e.g. approved hours; none for a fixed fee" /></label>
@@ -195,20 +209,24 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
               {shape && <TryIt term={{ shape: b.shape, params: b.params, currency: w.currency }} />}
             </>
           ) : line ? (
-            <div className="rounded-md border border-gray-200 bg-gray-50 p-3"><ShapeSummary term={line} /></div>
+            <div className={`rounded-md border p-3 ${otherHalf("billing").length ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
+              <ShapeSummary term={line} />
+              {otherHalf("billing").length > 0 && <div role="status" className="mt-2 border-t border-amber-300 pt-2 text-xs font-medium text-amber-900">Not complete: {otherHalf("billing").join("; ")}. Only invoicing can fill this in (billing, finance or an owner), so the line cannot be submitted for approval yet.</div>}
+            </div>
           ) : (
-            <div className="text-xs text-gray-500">Invoicing sets how the line is billed after you add it.</div>
+            <div className="text-xs text-gray-500">Invoicing sets how the line is billed after you add it. Until then it can be saved, but not submitted for approval.</div>
           )}
         </section>
 
         <section className="border-t border-gray-200 pt-4">
           <label className="block"><span className="text-xs text-gray-600">Evidence note{!/^(contract|purchase order)$/i.test(w.read_from) ? " (required: this line is not read from a signed contract or PO; say who agreed it and link the email)" : " (optional: anything the approver should know)"}</span>
-            <textarea rows={2} className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate agreed by the client's CFO by email on 12 Mar 2026: https://outlook.office.com/…" /></label>
+            <textarea rows={2} className={inputClass + mark("approval_note")} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate agreed by the client's CFO by email on 12 Mar 2026: https://outlook.office.com/…" /></label>
         </section>
-        {problem && <div className="rounded-md bg-red-50 border border-red-200 p-2 text-sm text-red-700">{problem}</div>}
+        {problem && <div role="alert" className="rounded-md bg-red-50 border border-red-300 p-2 text-sm text-red-800">{problem}</div>}
+        {notMine.length > 0 && <div className="text-xs text-amber-900">You can save your changes. Submitting for approval is off until {waitingOn}.</div>}
         <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
           <button disabled={saving} onClick={() => submit(false)} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50">{mode === "add" ? "Add billing line" : mode === "edit" ? "Save" : "Record the change"}</button>
-          <button disabled={saving} onClick={() => submit(true)} className="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700 disabled:opacity-40" title="Saves, then submits it for someone else to approve (maker-checker)">Save and submit for approval</button>
+          <button disabled={saving || notMine.length > 0} onClick={() => submit(true)} className="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed" title={notMine.length ? `Cannot be submitted yet: ${blockersFor(role, notMine).join("; ")}` : "Saves, then submits it for someone else to approve (maker-checker)"}>Save and submit for approval</button>
           <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-300 rounded-md text-sm">Cancel</button>
         </div>
       </div>

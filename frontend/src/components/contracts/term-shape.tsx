@@ -52,8 +52,9 @@ function BandsEditor({ value, onChange }: { value: Band[]; onChange: (b: Band[])
   );
 }
 
-export function Field({ field, value, onChange }: { field: ShapeField; value: any; onChange: (v: any) => void }) {
-  const label = <span className="text-xs text-gray-600">{field.label}{field.required ? " *" : ""}</span>;
+export function Field({ field, value, onChange, missing }: { field: ShapeField; value: any; onChange: (v: any) => void; missing?: boolean }) {
+  const label = <span className={`text-xs ${missing ? "font-medium text-red-700" : "text-gray-600"}`}>{field.label}{field.required ? " *" : ""}{missing ? " (needed)" : ""}</span>;
+  const fieldClass = missing ? `${inputClass} border-red-500 bg-red-50 ring-1 ring-red-500` : inputClass;
   if (field.type === "bands") {
     return (
       <div className="md:col-span-2">
@@ -67,7 +68,7 @@ export function Field({ field, value, onChange }: { field: ShapeField; value: an
     return (
       <label className="block">
         {label}
-        <select className={inputClass} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+        <select className={fieldClass} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
           {!field.options?.includes("") && <option value="">Choose…</option>}
           {field.options?.map((o) => <option key={o} value={o}>{o || "No breakdown"}</option>)}
         </select>
@@ -78,7 +79,7 @@ export function Field({ field, value, onChange }: { field: ShapeField; value: an
     return (
       <label className="block md:col-span-4">
         {label}
-        <textarea rows={2} className={inputClass} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
+        <textarea rows={2} className={fieldClass} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
         {field.help && <span className="text-xs text-gray-500">{field.help}</span>}
       </label>
     );
@@ -86,7 +87,7 @@ export function Field({ field, value, onChange }: { field: ShapeField; value: an
   return (
     <label className="block">
       {label}
-      <input type="number" step="any" className={inputClass} value={value ?? ""} placeholder={field.required ? "" : "none"} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />
+      <input type="number" step="any" className={fieldClass} value={value ?? ""} placeholder={field.required ? "" : "none"} onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))} />
       {field.help && <span className="text-xs text-gray-500">{field.help}</span>}
     </label>
   );
