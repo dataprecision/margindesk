@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PERIODS } from "@/lib/billing/shapes";
+import { PERIODS, fillEmptyBilling } from "@/lib/billing/shapes";
 import { prisma } from "@/lib/prisma";
 import { withRole } from "@/lib/auth/protect-route";
 import { CONTRACT_API_ROLES, audit, parseAmount, parseDate } from "@/lib/contracts/api";
@@ -28,7 +28,14 @@ export const PATCH = withRole(CONTRACT_API_ROLES, async (req: Request, { user, p
     if ("project_id" in body) data.project_id = body.project_id || null;
     if ("verified" in body) data.verified = !!body.verified;
     // The billing half belongs to invoicing: contracting can change the wording, not how it is billed.
-    if (user.role === "legal") for (const k of ["shape", "params", "period", "fx_rate", "input_needed", "advance_or_arrears", "rule_status"]) delete body[k];
+    // The exception is what is still empty: contracting may choose how a line is billed when nobody has, and
+    // fill in a required number that has no value (never change one that is set), so whoever has the line
+    // open can complete and submit it. Invoicing checks what was filled in when it approves the line.
+    if (user.role === "legal") {
+      const fill = fillEmptyBilling({ shape: before.shape, params: before.params }, body);
+      for (const k of ["shape", "params", "period", "fx_rate", "input_needed", "advance_or_arrears", "rule_status"]) delete body[k];
+      if (fill) Object.assign(body, fill);
+    }
     // Billing shape (invoicing): shape, its numbers, period; confirm only when every required number is present.
     if ("shape" in body) data.shape = body.shape || null;
     if ("params" in body && typeof body.params === "object") data.params = body.params;

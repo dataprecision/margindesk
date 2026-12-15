@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { PERIODS, SHAPES, SHAPE_BY_KEY, missingParams } from "@/lib/billing/shapes";
+import { PERIODS, SHAPES, SHAPE_BY_KEY, missingFields, missingParams } from "@/lib/billing/shapes";
 import { BILLING_TYPES, formatDate } from "@/lib/contracts/status";
-import { blockersFor, canFillHalf, lineBlockers } from "@/lib/contracts/approval";
+import { lineBlockers } from "@/lib/contracts/approval";
 import { Field, ShapeSummary, TryIt, type TermShape } from "./term-shape";
 import SharePointPicker from "./sharepoint-picker";
 
@@ -61,9 +61,16 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
   const ev = line?.rule_evidence?.from_invoices;
   // What the line as it stands in this panel still needs before it can be submitted: the same check the server makes.
   const blockers = lineBlockers({ ...w, start_date: mode === "revise" ? effective : w.start_date, shape: b.shape, params: b.params, approval_note: note, rule_status: line?.rule_status }, missingParams);
-  const notMine = blockers.filter((x) => !canFillHalf(role, x.half));
-  const otherHalf = (half: "wording" | "billing") => notMine.filter((x) => x.half === half).map((x) => x.text);
-  const waitingOn = [otherHalf("wording").length ? "contracting completes “What the document says”" : "", otherHalf("billing").length ? "invoicing completes “How it is billed”" : ""].filter(Boolean).join(" and ");
+  // Each team edits its own half. In the other half it can still fill in a value the saved line is missing
+  // (never change one that is set), so whoever has the line open can complete it and submit.
+  // With no shape saved yet they choose one and give its required numbers; with one saved, only the numbers it lacks.
+  const pickShape = !canBilling && mode !== "revise" && !line?.shape;
+  const fillParams = canBilling || mode === "revise" ? [] : pickShape ? (SHAPE_BY_KEY[b.shape]?.fields.filter((f) => f.required) ?? []) : missingFields(line?.shape, line?.params);
+  const fillWording = !canWording && mode === "edit" && line
+    ? { source_document: !line.source_document, start_date: !line.start_date, quote: !String(line.quote ?? "").trim() }
+    : { source_document: false, start_date: false, quote: false };
+  const fillsWording = fillWording.source_document || fillWording.start_date || fillWording.quote;
+  const stillEmpty = (key: string) => missingFields(b.shape, b.params).some((f) => f.key === key);
   // A field is marked once a submit has been refused, so a new line does not open covered in red.
   const mark = (field: string) => (refused && blockers.some((x) => x.field === field) ? missingClass : "");
 
@@ -71,9 +78,11 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
     setProblem("");
     if (canWording && (!w.service.trim() || !w.amount_text.trim())) { setProblem("Service and the amount as written are required."); return; }
     if (mode === "revise" && !effective) { setProblem("Say the date the change takes effect."); return; }
+    const filledWording = Object.fromEntries((["source_document", "start_date", "quote"] as const).filter((k) => fillWording[k] && String(w[k]).trim()).map((k) => [k, w[k]]));
     const body: Record<string, unknown> = {
-      ...(canWording ? w : {}),
-      ...(canBilling ? { shape: b.shape || null, params: b.params, period: b.period, advance_or_arrears: b.advance_or_arrears, input_needed: b.input_needed, fx_rate: b.fx_rate } : {}),
+      ...(canWording ? w : filledWording),
+      // Contracting sends only the numbers it filled in; the server keeps every value that was already set.
+      ...(canBilling ? { shape: b.shape || null, params: b.params, period: b.period, advance_or_arrears: b.advance_or_arrears, input_needed: b.input_needed, fx_rate: b.fx_rate } : pickShape && b.shape ? { shape: b.shape, params: b.params, period: b.period } : fillParams.length ? { params: b.params } : {}),
       approval_note: note,
     };
     let ok: any;
@@ -93,7 +102,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
         if (mode !== "edit") { onClose(); return; }
         setRefused(true);
         setProblem(blockers.length
-          ? `Saved as a draft, but not submitted for approval: ${blockersFor(role, blockers).join("; ")}.${blockers.some((x) => x.field) ? " What to fill in is marked in red." : ""}`
+          ? `Saved as a draft, but not submitted for approval: ${blockers.map((x) => x.text).join("; ")}.${blockers.some((x) => x.field) ? " What to fill in is marked in red." : ""}`
           : "Saved as a draft, but not submitted for approval: the reason is shown at the bottom of the screen.");
         return;
       }
@@ -163,13 +172,33 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
               </div>
             </>
           ) : (
-            <div className={`rounded-md border p-3 text-sm ${otherHalf("wording").length ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
+            <div className={`rounded-md border p-3 text-sm ${fillsWording ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
               <div className="text-gray-900"><span className="font-medium">{w.service}</span></div>
               <div className="mt-1 text-gray-900"><span className="text-gray-500">{w.billing_type}: </span>{w.currency} {w.amount_text}{w.unit ? <span className="text-gray-500"> {w.unit}</span> : null}</div>
               <div className="mt-1 text-xs text-gray-600">In force {formatDate(line?.start_date)} → {formatDate(line?.end_date)}</div>
               {w.quote && <div className="mt-1 text-xs text-gray-700">“{w.quote}”</div>}
               {w.source_document && <div className="mt-1 text-xs text-gray-500">{w.source_document}</div>}
-              {otherHalf("wording").length > 0 && <div role="status" className="mt-2 border-t border-amber-300 pt-2 text-xs font-medium text-amber-900">Not complete: {otherHalf("wording").join("; ")}. Only contracting can fill this in (legal, finance or an owner), so the line cannot be submitted for approval yet.</div>}
+              {fillsWording && (
+                <div className="mt-2 border-t border-amber-300 pt-2 space-y-2">
+                  <div role="status" className="text-xs font-medium text-amber-900">Still needed before this line can be submitted. Fill it in as the document states it; the approver checks it.</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {fillWording.source_document && (
+                      <label className="block text-sm text-gray-700">Document
+                        <select className={inputClass + (w.source_document ? "" : missingClass)} value={w.source_document} onChange={(e) => setW({ ...w, source_document: e.target.value })}>
+                          <option value="">Not recorded</option>
+                          {documents.map((d, i) => <option key={i} value={d.name}>{d.name}{d.type ? ` (${d.type})` : ""}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {fillWording.start_date && <label className="block text-sm text-gray-700">In force from<input type="date" className={inputClass + (w.start_date ? "" : missingClass)} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
+                    {fillWording.quote && (
+                      <label className="block text-sm text-gray-700 md:col-span-2">Clause as written, and where (page or clause number)
+                        <textarea className={inputClass + (w.quote.trim() ? "" : missingClass)} rows={3} value={w.quote} onChange={(e) => setW({ ...w, quote: e.target.value })} placeholder="Paste the sentence from the document, with the page or clause number" />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -208,13 +237,31 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
               {shape && gaps.length > 0 && <div className="text-xs text-amber-700">Still needed before it can be confirmed: {gaps.join(", ")}</div>}
               {shape && <TryIt term={{ shape: b.shape, params: b.params, currency: w.currency }} />}
             </>
-          ) : line ? (
-            <div className={`rounded-md border p-3 ${otherHalf("billing").length ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
-              <ShapeSummary term={line} />
-              {otherHalf("billing").length > 0 && <div role="status" className="mt-2 border-t border-amber-300 pt-2 text-xs font-medium text-amber-900">Not complete: {otherHalf("billing").join("; ")}. Only invoicing can fill this in (billing, finance or an owner), so the line cannot be submitted for approval yet.</div>}
-            </div>
           ) : (
-            <div className="text-xs text-gray-500">Invoicing sets how the line is billed after you add it. Until then it can be saved, but not submitted for approval.</div>
+            <div className={`rounded-md border p-3 ${pickShape || fillParams.length ? "border-amber-400 bg-amber-50" : "border-gray-200 bg-gray-50"}`}>
+              {line?.shape ? <ShapeSummary term={{ ...line, params: b.params }} /> : mode === "revise" ? <span className="text-xs text-amber-700">How it&apos;s billed not set</span> : null}
+              {(pickShape || fillParams.length > 0) && (
+                <div className={`space-y-2 ${line?.shape ? "mt-2 border-t border-amber-300 pt-2" : ""}`}>
+                  <div role="status" className="text-xs font-medium text-amber-900">
+                    {pickShape ? "How this line is billed is not set yet. Choose it and fill in its numbers as the document states them; invoicing checks it when they approve the line." : "Still needed before this line can be submitted. Fill it in as the document states it; invoicing checks it when they approve the line."}
+                  </div>
+                  {pickShape && (
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                      <label className="block md:col-span-2">
+                        <span className={`text-xs ${b.shape ? "text-gray-600" : "font-medium text-red-700"}`}>Shape *{b.shape ? "" : " (needed)"}</span>
+                        <select className={inputClass + (b.shape ? "" : missingClass)} value={b.shape} onChange={(e) => setB({ ...b, shape: e.target.value, params: {} })}>
+                          <option value="">Not set yet</option>
+                          {SHAPES.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+                        </select>
+                        {shape && <span className="text-xs text-gray-500">{shape.description}</span>}
+                      </label>
+                      <label className="block"><span className="text-xs text-gray-600">Billed</span><select className={inputClass} value={b.period} onChange={(e) => setB({ ...b, period: e.target.value })}>{PERIODS.map((x) => <option key={x}>{x}</option>)}</select></label>
+                    </div>
+                  )}
+                  {fillParams.length > 0 && <div className="grid grid-cols-1 md:grid-cols-4 gap-3">{fillParams.map((f) => <Field key={f.key} field={f} value={b.params?.[f.key]} missing={stillEmpty(f.key)} onChange={(v) => setB({ ...b, params: { ...b.params, [f.key]: v } })} />)}</div>}
+                </div>
+              )}
+            </div>
           )}
         </section>
 
@@ -223,10 +270,9 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
             <textarea rows={2} className={inputClass + mark("approval_note")} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate agreed by the client's CFO by email on 12 Mar 2026: https://outlook.office.com/…" /></label>
         </section>
         {problem && <div role="alert" className="rounded-md bg-red-50 border border-red-300 p-2 text-sm text-red-800">{problem}</div>}
-        {notMine.length > 0 && <div className="text-xs text-amber-900">You can save your changes. Submitting for approval is off until {waitingOn}.</div>}
         <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-200">
           <button disabled={saving} onClick={() => submit(false)} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50">{mode === "add" ? "Add billing line" : mode === "edit" ? "Save" : "Record the change"}</button>
-          <button disabled={saving || notMine.length > 0} onClick={() => submit(true)} className="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700 disabled:opacity-40 disabled:cursor-not-allowed" title={notMine.length ? `Cannot be submitted yet: ${blockersFor(role, notMine).join("; ")}` : "Saves, then submits it for someone else to approve (maker-checker)"}>Save and submit for approval</button>
+          <button disabled={saving} onClick={() => submit(true)} className="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-medium hover:bg-green-700 disabled:opacity-40" title="Saves, then submits it for someone else to approve (maker-checker)">Save and submit for approval</button>
           <button type="button" onClick={onClose} className="px-4 py-2 border border-gray-300 rounded-md text-sm">Cancel</button>
         </div>
       </div>

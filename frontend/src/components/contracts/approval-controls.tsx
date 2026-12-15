@@ -12,7 +12,7 @@ export function ApprovalBadge({ approval, size = "xs" }: { approval: ApprovalVie
   return <span title={approval.lapsed.join("; ") || undefined} className={`inline-block px-2 py-0.5 rounded-full text-${size} font-medium whitespace-nowrap ${APPROVAL_STYLE[approval.status]}`}>{APPROVAL_LABEL[approval.status]}</span>;
 }
 
-export default function ApprovalControls({ kind, endpoint, approval, role, me, saving, call, compact, blockers }: {
+export default function ApprovalControls({ kind, endpoint, approval, role, me, saving, call, compact, blockers, onFix }: {
   kind: ApprovalKind;
   endpoint: string; // …/approval
   approval: ApprovalView;
@@ -22,6 +22,7 @@ export default function ApprovalControls({ kind, endpoint, approval, role, me, s
   call: (url: string, method: string, body?: unknown) => Promise<boolean | any>;
   compact?: boolean;
   blockers?: string[];
+  onFix?: () => void; // opens the editor where what is missing can be filled in
 }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -42,7 +43,7 @@ export default function ApprovalControls({ kind, endpoint, approval, role, me, s
       {approval.status === "lapsed" && <div className="text-xs text-amber-800">No longer holds: {approval.lapsed.join("; ")}. Edit and resubmit.</div>}
       {approval.stored === "sent_back" && approval.note && <div className="text-xs text-red-700">Reason: {approval.note}</div>}
       {approval.stored === "approved" && approval.note && approval.status !== "lapsed" && <div className="text-xs text-gray-600">Note: {approval.note}</div>}
-      {blockers && blockers.length > 0 && approval.stored !== "approved" && <div className="text-xs text-amber-800">Before it can be submitted: {blockers.join("; ")}</div>}
+      {blockers && blockers.length > 0 && approval.stored !== "approved" && <div className="text-xs text-amber-800">Before it can be submitted: {blockers.join("; ")}{onFix && <>. <button type="button" onClick={onFix} className="font-medium text-blue-700 hover:underline">Fill it in</button></>}</div>}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {(approval.stored === "draft" || approval.stored === "sent_back" || approval.status === "lapsed") && (
           <button disabled={saving || (blockers?.length ?? 0) > 0} title={blockers?.length ? blockers.join("; ") : undefined} onClick={() => act("submit")} className="text-blue-700 hover:underline disabled:opacity-40 disabled:no-underline">Submit for approval</button>

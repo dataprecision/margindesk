@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { editResets } from "@/lib/contracts/approval";
+import { fillEmptyBilling } from "@/lib/billing/shapes";
 import { prisma } from "@/lib/prisma";
 import { withRole } from "@/lib/auth/protect-route";
 import { CONTRACT_API_ROLES, audit, parseAmount, parseDate } from "@/lib/contracts/api";
@@ -32,7 +33,8 @@ export const POST = withRole(CONTRACT_API_ROLES, async (req: Request, { user, pa
         read_from: body.read_from || "Contract",
         source_document: body.source_document || null,
         quote: body.quote || null,
-        ...(user.role === "legal" ? {} : {
+        // Contracting may choose how a new line is billed and give its required numbers; the rest of the billing half is invoicing's.
+        ...(user.role === "legal" ? fillEmptyBilling({ shape: null, params: {} }, body) ?? {} : {
           shape: body.shape || null,
           params: typeof body.params === "object" && body.params ? body.params : {},
           period: body.period || null,
