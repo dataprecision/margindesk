@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { missingParams } from "@/lib/billing/shapes";
 import { audit } from "@/lib/contracts/api";
 import { documentVersions } from "@/lib/sharepoint";
-import { APPROVAL_LABEL, APPROVER_ROLES, actor, approvalBlockers, checkerProblem, type ApprovalAction, type ApprovalKind } from "./approval";
+import { APPROVAL_LABEL, APPROVER_ROLES, actor, approvalBlockers, blockersFor, checkerProblem, lineBlockers, type ApprovalAction, type ApprovalKind } from "./approval";
 
 type User = { id: string; email?: string | null; name?: string | null; role: UserRole };
 
@@ -22,11 +22,15 @@ export async function runApproval(kind: ApprovalKind, id: string, action: Approv
   const entity = kind === "agreement" ? "Agreement" : kind === "contract" ? "Contract" : "ContractLine";
   const me = actor(user);
   const data: Record<string, unknown> = {};
+  // For a billing line, say who can fill in what this person's role cannot (contracting cannot set how it is billed, invoicing cannot change the wording).
+  const blockersOf = (r: any) => kind === "line"
+    ? blockersFor(user.role, lineBlockers(r, missingParams))
+    : approvalBlockers(kind, r, { agreement: kind === "contract" ? rec.agreement : undefined, lines: rec.lines, missingParams });
 
   if (action === "submit") {
     if (!SUBMITTER_ROLES.includes(user.role)) return { ok: false, error: "Your role cannot submit for approval", status: 403 };
     if (rec.approval_status === "approved") return { ok: false, error: "Already approved", status: 400 };
-    const blockers = approvalBlockers(kind, { ...rec, approval_note: note ?? rec.approval_note }, { agreement: kind === "contract" ? rec.agreement : kind === "line" ? rec.contract?.agreement : undefined, lines: rec.lines, missingParams });
+    const blockers = blockersOf({ ...rec, approval_note: note ?? rec.approval_note });
     if (blockers.length) return { ok: false, error: `Not ready: ${blockers.join("; ")}`, status: 400 };
     Object.assign(data, { approval_status: "submitted", submitted_by: me, submitted_at: new Date(), approved_by: null, approved_at: null, approval_note: note ?? rec.approval_note ?? null });
     if (!rec.last_edited_by) Object.assign(data, { last_edited_by: me, last_edited_at: new Date() });
@@ -46,7 +50,7 @@ export async function runApproval(kind: ApprovalKind, id: string, action: Approv
       if (!String(note ?? "").trim()) return { ok: false, error: "Say why it is being sent back", status: 400 };
       Object.assign(data, { approval_status: "sent_back", approved_by: me, approved_at: new Date(), approval_note: note, approved_against: Prisma.DbNull });
     } else {
-      const blockers = approvalBlockers(kind, rec, { agreement: kind === "contract" ? rec.agreement : kind === "line" ? rec.contract?.agreement : undefined, lines: rec.lines, missingParams });
+      const blockers = blockersOf(rec);
       if (blockers.length) return { ok: false, error: `Cannot approve: ${blockers.join("; ")}`, status: 400 };
       const docs: { name: string; uri?: string | null }[] = kind === "line"
         ? ((await prisma.contract.findUnique({ where: { id: rec.contract_id }, select: { documents: true } }))?.documents as any[] ?? []).filter((x) => rec.source_document && x?.name && String(rec.source_document).toLowerCase().includes(String(x.name).toLowerCase()))
