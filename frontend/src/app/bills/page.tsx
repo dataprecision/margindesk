@@ -325,7 +325,7 @@ export default function BillsPage() {
         );
         fetchBills();
       } else {
-        alert(`Failed to sync bills: ${data.error || "Unknown error"}`);
+        alert(`Failed to sync bills: ${data.details || data.error || "Unknown error"}`);
       }
     } catch (error) {
       alert("Failed to sync bills");

@@ -22,7 +22,8 @@ export const GET = withAuth(async (req: NextRequest, { user }) => {
     const config = settings.config as any;
 
     return NextResponse.json({
-      connected: true,
+      // Without a refresh token nothing can sync, so it is not connected.
+      connected: !!config.refresh_token,
       organization_name: config.organization_name || "Zoho People",
       connected_at: settings.created_at,
     });

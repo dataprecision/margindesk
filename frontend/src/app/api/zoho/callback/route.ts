@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getZohoAccountsUrl, getZohoApiDomain } from "@/lib/zoho/config";
+import { refuseZohoConnect } from "@/lib/zoho/connect-guard";
+import { ZOHO_CONNECT_COOKIE } from "@/lib/zoho/connect-state";
 
 
 /**
  * GET /api/zoho/callback
  * OAuth callback from Zoho Books
- * Exchanges authorization code for access/refresh tokens
+ * Exchanges authorization code for access/refresh tokens.
+ * Acts only for a signed-in owner or finance user who started from Settings.
  */
 export async function GET(req: NextRequest) {
   const baseUrl = process.env.NEXTAUTH_URL || new URL(req.url).origin;
   try {
+    const refused = await refuseZohoConnect(req, "books", baseUrl);
+    if (refused) return refused;
+
     const searchParams = req.nextUrl.searchParams;
     const code = searchParams.get("code");
     const error = searchParams.get("error");
@@ -80,6 +86,21 @@ export async function GET(req: NextRequest) {
       refresh_token: tokenData.refresh_token ? `${tokenData.refresh_token.substring(0, 20)}...` : undefined,
     });
 
+    // Zoho answers a rejected code with HTTP 200 and an error in the body.
+    // Stop here so a failed attempt never replaces the stored connection.
+    if (tokenData.error || !tokenData.access_token || !tokenData.refresh_token) {
+      const reason = tokenData.error
+        ? `Zoho refused the connection (${tokenData.error})`
+        : "Zoho did not return the tokens needed to stay connected";
+      console.error("Zoho Books token exchange did not return usable tokens:", tokenData.error || "missing token");
+      return NextResponse.redirect(
+        new URL(
+          `/settings?error=token_exchange_failed&message=${encodeURIComponent(`${reason}. Nothing was changed. Click Connect again.`)}`,
+          baseUrl
+        )
+      );
+    }
+
     // Get organization ID - use config-based API domain
     const apiDomain = tokenData.api_domain || getZohoApiDomain();
 
@@ -145,12 +166,14 @@ export async function GET(req: NextRequest) {
       ? `Connected to ${organizationName}`
       : `Connected successfully. Please add Organization ID in .env file`;
 
-    return NextResponse.redirect(
+    const done = NextResponse.redirect(
       new URL(
         `/settings?success=true&message=${encodeURIComponent(successMessage)}`,
         baseUrl
       )
     );
+    done.cookies.delete(ZOHO_CONNECT_COOKIE.books);
+    return done;
   } catch (error: any) {
     console.error("OAuth callback error:", error);
     return NextResponse.redirect(
