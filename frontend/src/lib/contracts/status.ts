@@ -56,6 +56,20 @@ export const STAGES = [
 export const formatDate = (d: string | Date | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "—";
 
+/** The years a contract date can sensibly fall in; anything else is a typing slip such as 20219. */
+export const DATE_MIN = "1990-01-01";
+export const DATE_MAX = "2099-12-31";
+
+/** What is wrong with a typed date, in words for the person who typed it; null when it is fine or empty. */
+export function dateProblem(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  const d = new Date(value as string | Date);
+  if (isNaN(d.getTime())) return `"${value}" is not a date`;
+  const year = d.getUTCFullYear();
+  if (year >= Number(DATE_MIN.slice(0, 4)) && year <= Number(DATE_MAX.slice(0, 4))) return null;
+  return `The year is ${year}. Check it: it should be four digits, such as 2019`;
+}
+
 /** yyyy-mm-dd for <input type="date">. */
 export const toDateInput = (d: string | Date | null | undefined) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 

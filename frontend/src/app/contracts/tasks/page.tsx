@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { formatDate, toDateInput } from "@/lib/contracts/status";
+import DateInput from "@/components/contracts/date-input";
 
 interface Task {
   id: string;
@@ -194,7 +195,7 @@ export default function ContractTasksPage() {
       {draft && (
         <div className="mb-6 bg-white rounded-lg shadow p-5 flex flex-wrap gap-3 items-end">
           <label className="text-sm text-gray-700 flex-1 min-w-[16rem]">What needs doing?<input className={`${inputClass} w-full`} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
-          <label className="text-sm text-gray-700">Due<input type="date" className={`${inputClass} block`} value={draft.due_date} onChange={(e) => setDraft({ ...draft, due_date: e.target.value })} /></label>
+          <label className="text-sm text-gray-700">Due<DateInput className={`${inputClass} block`} value={draft.due_date} onChange={(e) => setDraft({ ...draft, due_date: e.target.value })} /></label>
           <label className="text-sm text-gray-700">Owner<input className={`${inputClass} block`} value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} /></label>
           <button disabled={busy} onClick={async () => { if (await call("/api/contracts/tasks", "POST", draft)) setDraft(null); }} className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium disabled:opacity-50">Add</button>
           <button onClick={() => setDraft(null)} className="px-4 py-2 border border-gray-300 rounded-md text-sm">Cancel</button>

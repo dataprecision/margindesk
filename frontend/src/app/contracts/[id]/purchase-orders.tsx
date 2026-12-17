@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatDate, toDateInput } from "@/lib/contracts/status";
 import { PO_STATES, type PoState } from "@/lib/contracts/po-consumption";
+import DateInput from "@/components/contracts/date-input";
 
 // The purchase orders of one contract: add and edit by hand, see how much of
 // each is consumed by Zoho invoices, and tag invoices the reference number
@@ -97,9 +98,9 @@ export default function PurchaseOrders({ contractId, purchaseOrders, onChange }:
   const form = (onSubmit: () => Promise<void>, label: string) => draft && (
     <form className="px-6 py-4 border-b border-gray-200 bg-gray-50 grid grid-cols-2 md:grid-cols-4 gap-3" onSubmit={async (e) => { e.preventDefault(); await onSubmit(); }}>
       <label className="text-xs text-gray-600">PO number<input className={inputClass} value={draft.po_number} onChange={(e) => setDraft({ ...draft, po_number: e.target.value })} required /></label>
-      <label className="text-xs text-gray-600">PO date<input type="date" className={inputClass} value={draft.po_date} onChange={(e) => setDraft({ ...draft, po_date: e.target.value })} /></label>
-      <label className="text-xs text-gray-600">Valid from<input type="date" className={inputClass} value={draft.valid_from} onChange={(e) => setDraft({ ...draft, valid_from: e.target.value })} /></label>
-      <label className="text-xs text-gray-600">Valid to<input type="date" className={inputClass} value={draft.valid_to} onChange={(e) => setDraft({ ...draft, valid_to: e.target.value })} /></label>
+      <label className="text-xs text-gray-600">PO date<DateInput className={inputClass} value={draft.po_date} onChange={(e) => setDraft({ ...draft, po_date: e.target.value })} /></label>
+      <label className="text-xs text-gray-600">Valid from<DateInput className={inputClass} value={draft.valid_from} onChange={(e) => setDraft({ ...draft, valid_from: e.target.value })} /></label>
+      <label className="text-xs text-gray-600">Valid to<DateInput className={inputClass} value={draft.valid_to} onChange={(e) => setDraft({ ...draft, valid_to: e.target.value })} /></label>
       <label className="text-xs text-gray-600">Value before tax<input className={inputClass} inputMode="decimal" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} placeholder="e.g. 3900000" /></label>
       <label className="text-xs text-gray-600">Currency<input className={inputClass} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })} /></label>
       <label className="text-xs text-gray-600">Already invoiced before our records<input className={inputClass} inputMode="decimal" value={draft.opening_consumed} onChange={(e) => setDraft({ ...draft, opening_consumed: e.target.value })} placeholder="0" /></label>
