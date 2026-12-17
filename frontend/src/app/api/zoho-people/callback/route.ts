@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getZohoAccountsUrl, getZohoApiDomain } from "@/lib/zoho/config";
+import { refuseZohoConnect } from "@/lib/zoho/connect-guard";
+import { ZOHO_CONNECT_COOKIE } from "@/lib/zoho/connect-state";
 
 
 /**
  * GET /api/zoho-people/callback
  * OAuth callback from Zoho People
- * Exchanges authorization code for access/refresh tokens
+ * Exchanges authorization code for access/refresh tokens.
+ * Acts only for a signed-in owner or finance user who started from Settings.
  */
 export async function GET(req: NextRequest) {
+  const baseUrl = process.env.NEXTAUTH_URL || req.url;
   try {
-    const baseUrl = process.env.NEXTAUTH_URL || req.url;
+    const refused = await refuseZohoConnect(req, "people", baseUrl);
+    if (refused) return refused;
+
     const searchParams = req.nextUrl.searchParams;
     const code = searchParams.get("code");
     const error = searchParams.get("error");
@@ -99,6 +105,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // Without a refresh token the connection would stop working within the
+    // hour, so keep whatever is stored rather than replace it.
+    if (!tokenData.refresh_token) {
+      console.error("No refresh_token in Zoho People response");
+      return NextResponse.redirect(
+        new URL(
+          `/settings?error=no_refresh_token&message=${encodeURIComponent("Zoho did not return the tokens needed to stay connected. Nothing was changed. Click Connect again.")}`,
+          baseUrl
+        )
+      );
+    }
+
     // Get API domain
     const apiDomain = tokenData.api_domain || getZohoApiDomain();
 
@@ -153,12 +171,14 @@ export async function GET(req: NextRequest) {
     console.log("✓ Successfully saved Zoho People configuration to database");
 
     // Redirect to settings with success message
-    return NextResponse.redirect(
+    const done = NextResponse.redirect(
       new URL(
         `/settings?success=true&message=${encodeURIComponent(`Connected to ${organizationName}`)}`,
         baseUrl
       )
     );
+    done.cookies.delete(ZOHO_CONNECT_COOKIE.people);
+    return done;
   } catch (error: any) {
     console.error("OAuth callback error:", error);
     return NextResponse.redirect(

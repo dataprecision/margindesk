@@ -20,7 +20,8 @@ export const GET = withAdminRole(async (req) => {
     const config = settings.config as any;
 
     return NextResponse.json({
-      connected: true,
+      // Without a refresh token nothing can sync, so it is not connected.
+      connected: !!config.refresh_token,
       organization_name: config.organization_name,
       organization_id: config.organization_id,
       connected_at: settings.created_at,

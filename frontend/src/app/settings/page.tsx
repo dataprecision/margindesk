@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { startZohoConnect } from "@/lib/zoho/connect-state";
 
 interface ZohoConnection {
   connected: boolean;
@@ -128,6 +129,7 @@ function SettingsPageContent() {
       "redirect_uri",
       `${window.location.origin}/api/zoho/callback`
     );
+    authUrl.searchParams.set("state", startZohoConnect("books"));
 
     // Redirect to Zoho authorization
     window.location.href = authUrl.toString();
@@ -186,6 +188,7 @@ function SettingsPageContent() {
       "redirect_uri",
       `${window.location.origin}/api/zoho-people/callback`
     );
+    authUrl.searchParams.set("state", startZohoConnect("people"));
 
     // Redirect to Zoho authorization
     window.location.href = authUrl.toString();
