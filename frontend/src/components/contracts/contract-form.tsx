@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { STAGES } from "@/lib/contracts/status";
+import DateInput from "@/components/contracts/date-input";
 
 // One form for adding a contract by hand and for editing its details. Lists
 // come from what is already in the register (SPOCs, bases) and from the
@@ -194,10 +195,10 @@ export default function ContractForm({
           </select>
         </label>
         <label className={labelClass}>Contract start
-          <input type="date" className={inputClass} value={v.start_date} onChange={(e) => set({ start_date: e.target.value })} />
+          <DateInput className={inputClass} value={v.start_date} onChange={(e) => set({ start_date: e.target.value })} />
         </label>
         <label className={labelClass}>Contract end
-          <input type="date" className={inputClass} value={v.end_date} onChange={(e) => set({ end_date: e.target.value })} />
+          <DateInput className={inputClass} value={v.end_date} onChange={(e) => set({ end_date: e.target.value })} />
           <span className="text-xs text-gray-500">Leave blank if the agreement has no end date.</span>
         </label>
         <label className={labelClass}>Purchase orders

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { PERIODS, SHAPES, SHAPE_BY_KEY, missingFields, missingParams } from "@/lib/billing/shapes";
-import { BILLING_TYPES, formatDate } from "@/lib/contracts/status";
+import { BILLING_TYPES, dateProblem, formatDate } from "@/lib/contracts/status";
 import { lineBlockers } from "@/lib/contracts/approval";
 import { Field, ShapeSummary, TryIt, type TermShape } from "./term-shape";
 import SharePointPicker from "./sharepoint-picker";
+import DateInput from "@/components/contracts/date-input";
 
 // One panel for a billing line: what the document says (contracting's half)
 // and how it is billed (invoicing's half). Used to add a line, edit it, or
@@ -78,6 +79,8 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
     setProblem("");
     if (canWording && (!w.service.trim() || !w.amount_text.trim())) { setProblem("Service and the amount as written are required."); return; }
     if (mode === "revise" && !effective) { setProblem("Say the date the change takes effect."); return; }
+    const badDate = ([["Change takes effect on", mode === "revise" ? effective : ""], ["In force from", mode === "revise" ? "" : w.start_date], ["Until", w.end_date]] as const).find(([, v]) => dateProblem(v));
+    if (badDate) { setProblem(`Not saved. "${badDate[0]}" is marked in red above. ${dateProblem(badDate[1])}.`); return; }
     const filledWording = Object.fromEntries((["source_document", "start_date", "quote"] as const).filter((k) => fillWording[k] && String(w[k]).trim()).map((k) => [k, w[k]]));
     const body: Record<string, unknown> = {
       ...(canWording ? w : filledWording),
@@ -129,7 +132,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
         {mode === "revise" && line && (
           <div className="rounded-md border border-blue-200 bg-blue-50 p-3">
             <div className="text-xs text-blue-900">Current version: {line.currency} {line.amount_text}, in force {formatDate(line.start_date)} → {formatDate(line.end_date)}.</div>
-            <label className="mt-2 block text-sm text-gray-800 max-w-xs">Change takes effect on<input type="date" className={inputClass + mark("start_date")} value={effective} onChange={(e) => setEffective(e.target.value)} required /></label>
+            <label className="mt-2 block text-sm text-gray-800 max-w-xs">Change takes effect on<DateInput className={inputClass + mark("start_date")} value={effective} onChange={(e) => setEffective(e.target.value)} required /></label>
           </div>
         )}
 
@@ -163,8 +166,8 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
                   <label className="block text-sm text-gray-700">Currency<input className={inputClass} value={w.currency} onChange={(e) => setW({ ...w, currency: e.target.value.toUpperCase() })} /></label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {mode !== "revise" && <label className="block text-sm text-gray-700">In force from<input type="date" className={inputClass + mark("start_date")} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
-                  <label className="block text-sm text-gray-700">Until<input type="date" className={inputClass} value={w.end_date} onChange={(e) => setW({ ...w, end_date: e.target.value })} /></label>
+                  {mode !== "revise" && <label className="block text-sm text-gray-700">In force from<DateInput className={inputClass + mark("start_date")} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
+                  <label className="block text-sm text-gray-700">Until<DateInput className={inputClass} value={w.end_date} onChange={(e) => setW({ ...w, end_date: e.target.value })} /></label>
                 </div>
                 <label className="block text-sm text-gray-700 md:col-span-2">Clause as written, and where (page or clause number)
                   <textarea className={inputClass + mark("quote")} rows={3} value={w.quote} onChange={(e) => setW({ ...w, quote: e.target.value })} placeholder="Paste the sentence from the document, e.g. “The Client shall pay a monthly retainer of INR 2,50,000…” (Annexure 1, cl. 3, p. 8)" />
@@ -190,7 +193,7 @@ export default function LinePanel({ mode, line, presetDocument, contractId, clie
                         </select>
                       </label>
                     )}
-                    {fillWording.start_date && <label className="block text-sm text-gray-700">In force from<input type="date" className={inputClass + (w.start_date ? "" : missingClass)} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
+                    {fillWording.start_date && <label className="block text-sm text-gray-700">In force from<DateInput className={inputClass + (w.start_date ? "" : missingClass)} value={w.start_date} onChange={(e) => setW({ ...w, start_date: e.target.value })} /></label>}
                     {fillWording.quote && (
                       <label className="block text-sm text-gray-700 md:col-span-2">Clause as written, and where (page or clause number)
                         <textarea className={inputClass + (w.quote.trim() ? "" : missingClass)} rows={3} value={w.quote} onChange={(e) => setW({ ...w, quote: e.target.value })} placeholder="Paste the sentence from the document, with the page or clause number" />

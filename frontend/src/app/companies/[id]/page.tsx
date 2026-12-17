@@ -7,6 +7,7 @@ import { BUCKET_STYLE, STATUS_STYLE, formatDate, type ContractStatus, type Revie
 import { useSession } from "next-auth/react";
 import ApprovalControls from "@/components/contracts/approval-controls";
 import { approvalBlockers, type ApprovalView } from "@/lib/contracts/approval";
+import DateInput from "@/components/contracts/date-input";
 
 interface PersonRef { id: string; name: string; email?: string }
 interface Contact {
@@ -153,8 +154,8 @@ export default function CompanyPage() {
           <form className="px-6 py-4 border-b border-gray-200 bg-gray-50 grid grid-cols-2 md:grid-cols-4 gap-3" onSubmit={async (e) => { e.preventDefault(); const ok = agDraft.id ? await call(`/api/agreements/${agDraft.id}`, "PATCH", agDraft) : await call(`/api/companies/${id}/agreements`, "POST", agDraft); if (ok) setAgDraft(null); }}>
             <label className="text-xs text-gray-600">Kind<select className={inputClass} value={agDraft.kind} onChange={(e) => setAgDraft({ ...agDraft, kind: e.target.value })}>{["MSA", "NDA", "Framework", "Other"].map((k) => <option key={k}>{k}</option>)}</select></label>
             <label className="text-xs text-gray-600 col-span-2 md:col-span-3">Title<input className={inputClass} value={agDraft.title} onChange={(e) => setAgDraft({ ...agDraft, title: e.target.value })} placeholder="e.g. Master Services Agreement 2026" required /></label>
-            <label className="text-xs text-gray-600">Start<input type="date" className={inputClass} value={agDraft.start_date} onChange={(e) => setAgDraft({ ...agDraft, start_date: e.target.value })} /></label>
-            <label className="text-xs text-gray-600">End<input type="date" className={inputClass} value={agDraft.end_date} onChange={(e) => setAgDraft({ ...agDraft, end_date: e.target.value })} /></label>
+            <label className="text-xs text-gray-600">Start<DateInput className={inputClass} value={agDraft.start_date} onChange={(e) => setAgDraft({ ...agDraft, start_date: e.target.value })} /></label>
+            <label className="text-xs text-gray-600">End<DateInput className={inputClass} value={agDraft.end_date} onChange={(e) => setAgDraft({ ...agDraft, end_date: e.target.value })} /></label>
             <label className="text-xs text-gray-600">Notice period (days)<input className={inputClass} inputMode="numeric" value={agDraft.notice_days} onChange={(e) => setAgDraft({ ...agDraft, notice_days: e.target.value })} /></label>
             <label className="text-xs text-gray-600">Auto-renews?<select className={inputClass} value={agDraft.auto_renewal} onChange={(e) => setAgDraft({ ...agDraft, auto_renewal: e.target.value })}><option value="">Not stated</option><option value="true">Yes</option><option value="false">No</option></select></label>
             <label className="text-xs text-gray-600">Signed?<select className={inputClass} value={agDraft.signed} onChange={(e) => setAgDraft({ ...agDraft, signed: e.target.value })}><option value="">Not known</option><option value="true">Yes</option><option value="false">No</option></select></label>

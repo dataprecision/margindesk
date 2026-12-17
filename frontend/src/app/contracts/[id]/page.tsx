@@ -16,6 +16,7 @@ import ApprovalControls, { ApprovalBadge } from "@/components/contracts/approval
 import { approvalBlockers, type ApprovalView } from "@/lib/contracts/approval";
 import { missingParams } from "@/lib/billing/shapes";
 import AuditTrail from "./audit-trail";
+import DateInput from "@/components/contracts/date-input";
 
 interface Line {
   id: string;
@@ -451,7 +452,7 @@ export default function ContractDetailPage() {
               <li className="px-6 py-4 bg-blue-50 space-y-2">
                 <input className={inputClass} placeholder="What needs doing?" value={newTask.title} onChange={(e) => setNewTask({ ...newTask, title: e.target.value })} />
                 <div className="flex flex-wrap gap-2">
-                  <input type="date" className={`${inputClass} w-44`} value={newTask.due_date} onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })} />
+                  <DateInput className={`${inputClass} w-44`} value={newTask.due_date} onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })} />
                   <input className={`${inputClass} w-44`} placeholder="Owner" value={newTask.owner} onChange={(e) => setNewTask({ ...newTask, owner: e.target.value })} />
                   <button disabled={saving} onClick={async () => { if (await call("/api/contracts/tasks", "POST", { ...newTask, contract_id: id })) setNewTask(null); }} className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-medium disabled:opacity-50">Add</button>
                   <button onClick={() => setNewTask(null)} className="px-3 py-1 border border-gray-300 rounded text-xs">Cancel</button>

@@ -1,16 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import type { UserRole } from "@prisma/client";
+import { dateProblem } from "@/lib/contracts/status";
 
 export const CONTRACT_API_ROLES: UserRole[] = ["owner", "finance", "legal", "billing"];
 /** Billing rules, drafts and purchase-order consumption: not the contracting team. */
 export const BILLING_API_ROLES: UserRole[] = ["owner", "finance", "billing", "pm"];
 
-/** "" / undefined -> null, otherwise a Date; throws on an unparseable value. */
+/** "" / undefined -> null, otherwise a Date; throws, in words the user can act on, when it cannot be right. */
 export function parseDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === "") return null;
-  const d = new Date(String(value));
-  if (isNaN(d.getTime())) throw new Error(`Invalid date: ${value}`);
-  return d;
+  const problem = dateProblem(String(value));
+  if (problem) throw new Error(`Not saved, a date is wrong. ${problem}.`);
+  return new Date(String(value));
 }
 
 /** A single clean figure ("1,65,000", "2500.50") -> number, anything else -> null. */
